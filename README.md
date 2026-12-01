@@ -156,7 +156,8 @@ URL-спецсимволы в пароле необходимо percent-encode.
 ## Проверки
 
 ```bash
-python -m pip install -e '.[dev]'
+python -m pip install -r requirements.lock
+python -m pip install -e . --no-deps
 pytest -q
 ruff check .
 ruff format --check .
@@ -218,4 +219,3 @@ docs/               задание, архитектура, ручная при�
 
 Секреты, реальные ID операторов и рабочие БД не входят в репозиторий. `.env`
 исключён из Git и Docker-контекста. Не публикуйте токен в задачах или логах.
-

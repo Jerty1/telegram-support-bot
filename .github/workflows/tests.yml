@@ -1,0 +1,67 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install -e . --no-deps
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: support_test
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: ci_only_not_a_production_secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U test_user -d support_test'
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://test_user:ci_only_not_a_production_secret@localhost:5432/support_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install -e . --no-deps
+      - run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose and build application image
+        env:
+          BOT_TOKEN: '123456:TEST_ONLY_NOT_A_REAL_TELEGRAM_TOKEN'
+          OPERATOR_IDS: '5000000001'
+          POSTGRES_PASSWORD: ci_only_not_a_production_secret
+        run: |
+          docker compose config --quiet
+          docker compose build bot
