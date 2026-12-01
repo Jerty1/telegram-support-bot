@@ -296,7 +296,7 @@ def build_router() -> Router:
             await message.answer(chunk)
         await message.answer(
             "Отправить обращение? Для отмены - /cancel.",
-            reply_markup=keyboard([[("Отправить", "create:confirm")]]),
+            reply_markup=keyboard([[("💌 Отправить", "create:confirm")]]),
         )
 
     @router.callback_query(NewTicket.confirm, F.data == "create:confirm")
@@ -319,7 +319,7 @@ def build_router() -> Router:
         await callback.message.answer(
             f"Обращение #{ticket.id} создано. Статус: new.\n"
             "Ответ и смена статуса придут сообщением в этот чат.",
-            reply_markup=keyboard([[("Открыть обращение", f"view:{ticket.id}:0")]]),
+            reply_markup=keyboard([[("🌸 Открыть обращение", f"view:{ticket.id}:0")]]),
         )
 
     @router.callback_query(F.data.startswith("mine:"))
@@ -402,7 +402,7 @@ def build_router() -> Router:
         await message.answer(
             "Сообщение сохранено.",
             reply_markup=keyboard(
-                [[("Открыть обращение", f"view:{data['ticket_id']}:0")]]
+                [[("🌸 Открыть обращение", f"view:{data['ticket_id']}:0")]]
             ),
         )
 

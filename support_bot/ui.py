@@ -18,20 +18,27 @@ def keyboard(rows: list[list[tuple[str, str]]]) -> InlineKeyboardMarkup:
 
 
 def menu(operator: bool) -> InlineKeyboardMarkup:
-    rows = [[("Создать обращение", "menu:new")], [("Мои обращения", "menu:my")]]
+    rows = [[("🩷 Создать обращение", "menu:new")], [("🌸 Мои обращения", "menu:my")]]
     if operator:
-        rows.append([("Очередь оператора", "menu:queue")])
+        rows.append([("🎀 Очередь оператора", "menu:queue")])
     return keyboard(rows)
 
 
 def choices(values: dict[str, str], prefix: str) -> InlineKeyboardMarkup:
-    return keyboard([[(label, f"{prefix}:{value}")] for value, label in values.items()])
+    icon = "🌸" if prefix == "category" else "🎀"
+    return keyboard(
+        [[(f"{icon} {label}", f"{prefix}:{value}")] for value, label in values.items()]
+    )
 
 
 def timestamp(value: datetime) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+
+
+def _filter_label(label: str, selected: bool) -> str:
+    return f"🩷 {label}" if selected else label
 
 
 def ticket_list(
@@ -46,7 +53,7 @@ def ticket_list(
             f"{CATEGORIES[ticket.category]} · {ticket.status} · {ticket.priority}\n"
             f"Создано: {timestamp(ticket.created_at)}"
         )
-        rows.append([(f"Открыть #{ticket.id}", f"view:{ticket.id}:0")])
+        rows.append([(f"🌸 Открыть #{ticket.id}", f"view:{ticket.id}:0")])
     if not result.items:
         lines.append("Обращений пока нет.")
     pages = max(1, (result.total + PAGE_SIZE - 1) // PAGE_SIZE)
@@ -61,26 +68,23 @@ def ticket_list(
         rows.append(navigation)
     if scope == "queue":
         lines.insert(1, f"Фильтры: статус={status}, категория={category}")
+        status_filters = [
+            [("active", "Активные"), ("new", "Новые")],
+            [("in_progress", "В работе"), ("closed", "Закрытые")],
+            [("all", "Все статусы")],
+        ]
         rows.extend(
             [
-                [
-                    ("Активные", f"queue:active:{category}:0"),
-                    ("Новые", f"queue:new:{category}:0"),
-                ],
-                [
-                    ("В работе", f"queue:in_progress:{category}:0"),
-                    ("Закрытые", f"queue:closed:{category}:0"),
-                ],
-                [("Все статусы", f"queue:all:{category}:0")],
+                (_filter_label(label, status == code), f"queue:{code}:{category}:0")
+                for code, label in row
             ]
+            for row in status_filters
         )
+        category_filters = {**CATEGORIES, "all": "Все категории"}
         rows.extend(
-            [
-                [(label, f"queue:{status}:{code}:0")]
-                for code, label in CATEGORIES.items()
-            ]
+            [(_filter_label(label, category == code), f"queue:{status}:{code}:0")]
+            for code, label in category_filters.items()
         )
-        rows.append([("Все категории", f"queue:{status}:all:0")])
     return "\n".join(lines), keyboard(rows)
 
 
@@ -124,13 +128,13 @@ def ticket_actions(view: TicketView, actor_id: int, operator: bool):
         navigation.append(("Позже →", f"view:{ticket.id}:{view.page + 1}"))
     if navigation:
         rows.append(navigation)
-    rows.append([("Обновить", f"view:{ticket.id}:{view.page}")])
+    rows.append([("↻ Обновить", f"view:{ticket.id}:{view.page}")])
     if actor_id == ticket.user_telegram_id and ticket.status != "closed":
-        rows.append([("Дополнить обращение", f"write:user:{ticket.id}")])
+        rows.append([("🌸 Дополнить обращение", f"write:user:{ticket.id}")])
     if operator:
         if ticket.status == "new":
-            rows.append([("Взять в работу", f"status:{ticket.id}:in_progress")])
+            rows.append([("🎀 Взять в работу", f"status:{ticket.id}:in_progress")])
         elif ticket.status == "in_progress":
-            rows.append([("Ответить", f"write:operator:{ticket.id}")])
-            rows.append([("Закрыть обращение", f"status:{ticket.id}:closed")])
+            rows.append([("💌 Ответить", f"write:operator:{ticket.id}")])
+            rows.append([("🔒 Закрыть обращение", f"status:{ticket.id}:closed")])
     return keyboard(rows)
