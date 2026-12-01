@@ -18,10 +18,11 @@ def keyboard(rows: list[list[tuple[str, str]]]) -> InlineKeyboardMarkup:
 
 
 def menu(operator: bool) -> InlineKeyboardMarkup:
-    rows = [[("🩷 Создать обращение", "menu:new")], [("🌸 Мои обращения", "menu:my")]]
     if operator:
-        rows.append([("🎀 Очередь оператора", "menu:queue")])
-    return keyboard(rows)
+        return keyboard([[("🎀 Очередь оператора", "menu:queue")]])
+    return keyboard(
+        [[("🩷 Создать обращение", "menu:new")], [("🌸 Мои обращения", "menu:my")]]
+    )
 
 
 def choices(values: dict[str, str], prefix: str) -> InlineKeyboardMarkup:
@@ -129,7 +130,11 @@ def ticket_actions(view: TicketView, actor_id: int, operator: bool):
     if navigation:
         rows.append(navigation)
     rows.append([("↻ Обновить", f"view:{ticket.id}:{view.page}")])
-    if actor_id == ticket.user_telegram_id and ticket.status != "closed":
+    if (
+        not operator
+        and actor_id == ticket.user_telegram_id
+        and ticket.status != "closed"
+    ):
         rows.append([("🌸 Дополнить обращение", f"write:user:{ticket.id}")])
     if operator:
         if ticket.status == "new":

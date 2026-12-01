@@ -3,13 +3,14 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
-from aiogram import BaseMiddleware, F, Router
+from aiogram import BaseMiddleware, Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message
 
+from support_bot.commands import sync_chat_commands
 from support_bot.domain import (
     CATEGORIES,
     MAX_SUBJECT,
@@ -71,7 +72,15 @@ class ErrorMiddleware(BaseMiddleware):
         return None
 
 
-async def start_creation(message: Message, state: FSMContext) -> None:
+def require_customer(actor_id: int, service: TicketService) -> None:
+    if service.is_operator(actor_id):
+        raise AccessDenied("Вы вошли как оператор. Откройте очередь через /queue.")
+
+
+async def start_creation(
+    message: Message, state: FSMContext, service: TicketService, actor_id: int
+) -> None:
+    require_customer(actor_id, service)
     await state.clear()
     await state.set_state(NewTicket.category)
     await message.answer(
@@ -81,6 +90,7 @@ async def start_creation(message: Message, state: FSMContext) -> None:
 
 
 async def show_mine(message: Message, actor_id: int, service: TicketService, page=0):
+    require_customer(actor_id, service)
     result = await service.list_mine(actor_id, page)
     text, markup = ticket_list(result, "my")
     await message.answer(text, reply_markup=markup)
@@ -142,23 +152,31 @@ def build_router() -> Router:
 
     @router.message(CommandStart())
     @router.message(Command("help"))
-    async def welcome(message: Message, state: FSMContext, service: TicketService):
+    async def welcome(
+        message: Message, state: FSMContext, service: TicketService, bot: Bot
+    ):
         await state.clear()
         operator = service.is_operator(message.from_user.id)
-        text = (
-            "SupportDesk — служба поддержки\n\n"
-            "/new - создать обращение\n/my - мои обращения\n"
-            "/ticket 123 - открыть обращение и историю\n"
-            "/id - мой Telegram ID\n/cancel - отменить ввод\n"
-            "В открытом обращении можно добавить сообщение кнопкой."
-        )
+        text = "SupportDesk — служба поддержки\n\n"
         if operator:
             text += (
-                "\n\nКоманды оператора:\n/queue - активные обращения и фильтры\n"
-                "/stats - статистика за 7 дней\n"
-                "/stats 2026-12-01 2026-12-07 - за период включительно (UTC)"
+                "🎀 Откройте очередь, чтобы взять обращение в работу, ответить "
+                "пользователю или закрыть тикет.\n\n"
+                "/queue — очередь и фильтры\n"
+                "/ticket 123 — открыть обращение и историю\n"
+                "/stats — статистика за 7 дней\n"
+                "/stats 2026-12-01 2026-12-07 — за период включительно (UTC)\n"
+                "/cancel — отменить ввод"
+            )
+        else:
+            text += (
+                "Нужна помощь? Нажмите «🩷 Создать обращение» и расскажите, "
+                "что случилось. Оператор ответит здесь, в чате.\n\n"
+                "В разделе «🌸 Мои обращения» можно проверить статус, "
+                "прочитать ответ и дополнить открытое обращение."
             )
         await message.answer(text, reply_markup=menu(operator))
+        await sync_chat_commands(bot, message.chat.id, operator=operator)
 
     @router.message(Command("cancel"))
     async def cancel(message: Message, state: FSMContext, service: TicketService):
@@ -173,8 +191,8 @@ def build_router() -> Router:
         await message.answer(f"Ваш Telegram ID: {message.from_user.id}")
 
     @router.message(Command("new"))
-    async def new(message: Message, state: FSMContext):
-        await start_creation(message, state)
+    async def new(message: Message, state: FSMContext, service: TicketService):
+        await start_creation(message, state, service, message.from_user.id)
 
     @router.message(Command("my"))
     async def mine(message: Message, state: FSMContext, service: TicketService):
@@ -243,7 +261,9 @@ def build_router() -> Router:
         await callback.answer()
         action = callback.data.split(":")[1]
         if action == "new":
-            await start_creation(callback.message, state)
+            await start_creation(
+                callback.message, state, service, callback.from_user.id
+            )
         elif action == "my":
             await state.clear()
             await show_mine(callback.message, callback.from_user.id, service)
@@ -306,6 +326,7 @@ def build_router() -> Router:
         await callback.answer()
         data = await state.get_data()
         user = callback.from_user
+        require_customer(user.id, service)
         ticket = await service.create(
             user.id,
             user.full_name,
@@ -375,6 +396,7 @@ def build_router() -> Router:
             if ticket.status != "in_progress":
                 raise DomainError("Сначала возьмите обращение в работу.")
         elif role == "user":
+            require_customer(callback.from_user.id, service)
             if ticket.user_telegram_id != callback.from_user.id:
                 raise AccessDenied("Нельзя дополнить чужое обращение.")
             if ticket.status == "closed":
@@ -395,6 +417,7 @@ def build_router() -> Router:
         if data["role"] == "operator":
             await service.reply(message.from_user.id, data["ticket_id"], message.text)
         else:
+            require_customer(message.from_user.id, service)
             await service.add_user_message(
                 message.from_user.id, data["ticket_id"], message.text
             )
@@ -409,7 +432,7 @@ def build_router() -> Router:
     @router.callback_query()
     async def stale_callback(callback: CallbackQuery):
         await callback.answer(
-            "Кнопка устарела. Используйте /new, /my или /queue.", show_alert=True
+            "Кнопка устарела. Откройте меню через /help.", show_alert=True
         )
 
     @router.message()
@@ -422,7 +445,7 @@ def build_router() -> Router:
         elif current:
             text = "Нужен текст сообщения. Вложения не поддерживаются. Отмена: /cancel."
         else:
-            text = "Выберите /new или /my. Список команд: /help."
+            text = "Откройте меню через /help."
         await message.answer(text)
 
     return router

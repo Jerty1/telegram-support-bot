@@ -5,7 +5,13 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import Default
 from aiogram.client.session.base import BaseSession
 from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
-from aiogram.methods import AnswerCallbackQuery, GetMe, SendMessage
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    DeleteMyCommands,
+    GetMe,
+    SendMessage,
+    SetMyCommands,
+)
 from aiogram.types import CallbackQuery, Chat, Message, Update, User
 
 from support_bot.handlers import build_router
@@ -22,6 +28,7 @@ class FakeTelegramSession(BaseSession):
     def __init__(self):
         super().__init__()
         self.sent = []
+        self.command_scopes = {}
 
     async def close(self):
         pass
@@ -30,6 +37,14 @@ class FakeTelegramSession(BaseSession):
         if isinstance(method, GetMe):
             return BOT_USER
         if isinstance(method, AnswerCallbackQuery):
+            return True
+        if isinstance(method, SetMyCommands):
+            self.command_scopes[method.scope.chat_id] = [
+                c.command for c in method.commands
+            ]
+            return True
+        if isinstance(method, DeleteMyCommands):
+            self.command_scopes.pop(method.scope.chat_id, None)
             return True
         if isinstance(method, SendMessage):
             assert bot.default.parse_mode is None
@@ -123,6 +138,40 @@ async def test_entire_user_and_operator_flow_via_telegram_updates(telegram, serv
     )
 
 
+async def test_menus_and_actions_follow_account_roles(telegram, service):
+    feed, session = telegram
+    session.command_scopes[USER] = ["queue"]
+    customer_message = (await feed(USER, text="/start"))[-1]
+    operator_message = (await feed(OPERATOR, text="/start"))[-1]
+    assert [
+        row[0].callback_data for row in customer_message.reply_markup.inline_keyboard
+    ] == [
+        "menu:new",
+        "menu:my",
+    ]
+    assert (
+        operator_message.reply_markup.inline_keyboard[0][0].callback_data
+        == "menu:queue"
+    )
+    assert len(operator_message.reply_markup.inline_keyboard) == 1
+    assert "/id" not in customer_message.text
+    assert "/id" not in operator_message.text
+    assert USER not in session.command_scopes
+    assert session.command_scopes[OPERATOR] == [
+        "queue",
+        "stats",
+        "ticket",
+        "cancel",
+        "help",
+    ]
+    assert str(USER) in (await feed(USER, text="/id"))[-1].text
+    for command in ["/new", "/my"]:
+        assert "как оператор" in (await feed(OPERATOR, text=command))[-1].text
+    for callback in ["menu:new", "menu:my", "mine:0"]:
+        assert "как оператор" in (await feed(OPERATOR, callback=callback))[-1].text
+    assert (await service.list_queue(OPERATOR)).total == 0
+
+
 async def test_forged_operator_callbacks_and_foreign_ticket_do_not_leak_data(
     telegram, service, ticket
 ):
@@ -130,6 +179,7 @@ async def test_forged_operator_callbacks_and_foreign_ticket_do_not_leak_data(
     for command in ["/queue", "/stats"]:
         assert "только оператору" in (await feed(USER, text=command))[-1].text
     for callback in [
+        "menu:queue",
         f"status:{ticket.id}:in_progress",
         "queue:active:all:0",
         f"write:operator:{ticket.id}",

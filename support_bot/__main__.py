@@ -6,8 +6,8 @@ from contextlib import suppress
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage, SimpleEventIsolation
-from aiogram.types import BotCommand
 
+from support_bot.commands import USER_COMMANDS, sync_chat_commands
 from support_bot.config import Settings
 from support_bot.database import Database
 from support_bot.handlers import build_router
@@ -25,16 +25,9 @@ async def run(settings: Settings) -> None:
     try:
         await database.create_schema()
         dispatcher.include_router(build_router())
-        await bot.set_my_commands(
-            [
-                BotCommand(command="new", description="Создать обращение"),
-                BotCommand(command="my", description="Мои обращения"),
-                BotCommand(command="ticket", description="Открыть: /ticket 123"),
-                BotCommand(command="id", description="Мой Telegram ID"),
-                BotCommand(command="cancel", description="Отменить ввод"),
-                BotCommand(command="help", description="Помощь"),
-            ]
-        )
+        await bot.set_my_commands(USER_COMMANDS)
+        for operator_id in sorted(settings.operator_ids):
+            await sync_chat_commands(bot, operator_id, operator=True)
         # Preserve pending updates rather than silently dropping user messages.
         await bot.delete_webhook(drop_pending_updates=False)
         service = TicketService(database.sessions, settings.operator_ids)
