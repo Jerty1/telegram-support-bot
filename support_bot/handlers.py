@@ -147,16 +147,16 @@ def build_router() -> Router:
         operator = service.is_operator(message.from_user.id)
         text = (
             "Служба поддержки\n\n"
-            "/new — создать обращение\n/my — мои обращения\n"
-            "/ticket 123 — открыть обращение и историю\n"
-            "/id — мой Telegram ID\n/cancel — отменить ввод\n"
+            "/new - создать обращение\n/my - мои обращения\n"
+            "/ticket 123 - открыть обращение и историю\n"
+            "/id - мой Telegram ID\n/cancel - отменить ввод\n"
             "В открытом обращении можно добавить сообщение кнопкой."
         )
         if operator:
             text += (
-                "\n\nКоманды оператора:\n/queue — активные обращения и фильтры\n"
-                "/stats — статистика за 7 дней\n"
-                "/stats 2026-12-01 2026-12-07 — за период включительно (UTC)"
+                "\n\nКоманды оператора:\n/queue - активные обращения и фильтры\n"
+                "/stats - статистика за 7 дней\n"
+                "/stats 2026-12-01 2026-12-07 - за период включительно (UTC)"
             )
         await message.answer(text, reply_markup=menu(operator))
 
@@ -225,7 +225,7 @@ def build_router() -> Router:
         result = await service.statistics(message.from_user.id, start, end)
         await state.clear()
         lines = [
-            f"Статистика {start:%d.%m.%Y} — {end - timedelta(days=1):%d.%m.%Y}, UTC",
+            f"Статистика {start:%d.%m.%Y} - {end - timedelta(days=1):%d.%m.%Y}, UTC",
             "\nСозданы за период (по текущему статусу):",
         ]
         for code, label in STATUSES.items():
@@ -272,14 +272,14 @@ def build_router() -> Router:
         await callback.answer()
         await state.update_data(priority=code)
         await state.set_state(NewTicket.subject)
-        await callback.message.answer(f"Укажите тему (1–{MAX_SUBJECT} символов).")
+        await callback.message.answer(f"Укажите тему (1-{MAX_SUBJECT} символов).")
 
     @router.message(NewTicket.subject, F.text, ~F.text.startswith("/"))
     async def subject(message: Message, state: FSMContext):
         text = valid_text(message.text, MAX_SUBJECT, "Тема")
         await state.update_data(subject=text)
         await state.set_state(NewTicket.description)
-        await message.answer(f"Опишите проблему (1–{MAX_TEXT} символов).")
+        await message.answer(f"Опишите проблему (1-{MAX_TEXT} символов).")
 
     @router.message(NewTicket.description, F.text, ~F.text.startswith("/"))
     async def description(message: Message, state: FSMContext):
@@ -295,7 +295,7 @@ def build_router() -> Router:
         for chunk in split_text(summary):
             await message.answer(chunk)
         await message.answer(
-            "Отправить обращение? Для отмены — /cancel.",
+            "Отправить обращение? Для отмены - /cancel.",
             reply_markup=keyboard([[("Отправить", "create:confirm")]]),
         )
 
@@ -386,7 +386,7 @@ def build_router() -> Router:
         await state.update_data(ticket_id=ticket_id, role=role)
         await callback.message.answer(
             f"Напишите сообщение для обращения #{ticket_id} "
-            f"(1–{MAX_TEXT} символов). Отмена: /cancel."
+            f"(1-{MAX_TEXT} символов). Отмена: /cancel."
         )
 
     @router.message(Compose.text, F.text, ~F.text.startswith("/"))

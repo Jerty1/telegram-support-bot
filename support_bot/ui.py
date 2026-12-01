@@ -101,7 +101,7 @@ def ticket_header(view: TicketView, operator: bool) -> str:
         ]
         if ticket.user_username:
             lines.append(f"Username: @{ticket.user_username}")
-    lines.append("Описание и переписка — ниже.")
+    lines.append("Описание и переписка - ниже.")
     return "\n".join(lines)
 
 
