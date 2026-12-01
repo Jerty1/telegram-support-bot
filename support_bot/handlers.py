@@ -146,7 +146,7 @@ def build_router() -> Router:
         await state.clear()
         operator = service.is_operator(message.from_user.id)
         text = (
-            "Служба поддержки\n\n"
+            "HelpDesk - служба поддержки\n\n"
             "/new - создать обращение\n/my - мои обращения\n"
             "/ticket 123 - открыть обращение и историю\n"
             "/id - мой Telegram ID\n/cancel - отменить ввод\n"
